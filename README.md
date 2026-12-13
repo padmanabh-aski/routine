@@ -45,35 +45,32 @@ to `main`.
 
 ### One-time setup
 
+The live site is <https://padmanabh-aski.github.io/routine/>. To stand up an identical one from a
+fresh clone:
+
 ```sh
-git init
-git add .
-git commit -m "Routine"
-git branch -M main
-git remote add origin git@github.com:<you>/routine.git
-git push -u origin main
+gh repo create routine --public --source=. --remote=origin --push
+gh api -X POST repos/<you>/routine/pages -f build_type=workflow
 ```
 
-Then in the repository: **Settings → Pages → Build and deployment → Source: GitHub Actions**. That's
-the only manual step. The first workflow run publishes
-`https://<you>.github.io/routine/`.
+Or without `gh`: push to a new repo, then **Settings → Pages → Source: GitHub Actions**. That is the
+only manual step — the workflow in `.github/workflows/deploy.yml` tests, builds and publishes on
+every push to `main`.
 
 ### How the base path works
 
-Project Pages sites are served from a subpath (`/routine/`), so asset and manifest URLs must be
-prefixed. `vite.config.ts` reads `BASE_PATH`; the workflow sets it from the repository name:
+Project Pages sites are served from a subpath (`/routine/`), so asset, manifest and service worker
+URLs all have to be prefixed. Rather than hard-code the repo name, the workflow asks GitHub for it:
 
-| Repository | `BASE_PATH` | URL |
-| --- | --- | --- |
-| `<you>/routine` | `/routine/` | `https://<you>.github.io/routine/` |
-| `<you>/<you>.github.io` | `/` | `https://<you>.github.io/` |
+- `actions/configure-pages` outputs `base_path` (`/routine` for a project site, empty for a user site
+  or a custom domain)
+- the build step passes it as `BASE_PATH`, which `vite.config.ts` normalises to `/routine/`
+- that single value drives `base`, the manifest `start_url`/`scope`, and the service worker scope
 
-For a **custom domain**, add a repository variable `BASE_PATH` set to `/` under
-**Settings → Secrets and variables → Actions → Variables**, plus a `CNAME` file in `public/`. Both
-the manifest `start_url`/`scope` and the service worker scope follow this, so offline support and
-"Add to Home Screen" keep working.
+Because nothing is hard-coded, renaming the repo, moving to a user site, or adding a custom domain
+needs no config changes. A repository variable `BASE_PATH` overrides it if you ever need to.
 
-Building locally for the subpath works too:
+Building for the subpath locally works too:
 
 ```sh
 BASE_PATH=/routine/ npm run build && npm run preview
