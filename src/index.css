@@ -1,0 +1,160 @@
+@import 'tailwindcss';
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --bg: #f4f5f9;
+  --surface: #ffffff;
+  --surface-2: #eceef5;
+  --border: #e1e4ee;
+  --text: #101528;
+  --muted: #5f6879;
+  --accent: #4f46e5;
+  --accent-soft: rgba(79, 70, 229, 0.12);
+  --danger: #e11d48;
+  --good: #059669;
+  --warn: #d97706;
+  color-scheme: light;
+}
+
+html.dark {
+  --bg: #080b16;
+  --surface: #111726;
+  --surface-2: #1a2234;
+  --border: #232d44;
+  --text: #e9ecf5;
+  --muted: #8b95ab;
+  --accent: #818cf8;
+  --accent-soft: rgba(129, 140, 248, 0.16);
+  --danger: #fb7185;
+  --good: #34d399;
+  --warn: #fbbf24;
+  color-scheme: dark;
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family:
+      ui-sans-serif, system-ui, -apple-system, 'SF Pro Text', 'Segoe UI', Roboto, Helvetica, Arial,
+      sans-serif;
+    -webkit-font-smoothing: antialiased;
+    overscroll-behavior-y: none;
+  }
+
+  input,
+  textarea,
+  select,
+  button {
+    font: inherit;
+    color: inherit;
+  }
+
+  input[type='time']::-webkit-calendar-picker-indicator {
+    opacity: 0.5;
+  }
+}
+
+@layer components {
+  .card {
+    @apply rounded-3xl border bg-[var(--surface)];
+    border-color: var(--border);
+  }
+
+  .btn {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-medium transition select-none;
+    @apply active:scale-[0.98] disabled:pointer-events-none disabled:opacity-40;
+  }
+
+  .btn-primary {
+    background: var(--accent);
+    color: #fff;
+  }
+
+  .btn-soft {
+    background: var(--surface-2);
+  }
+
+  .btn-danger {
+    background: color-mix(in srgb, var(--danger) 14%, transparent);
+    color: var(--danger);
+  }
+
+  .pill {
+    @apply inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium;
+    border-color: var(--border);
+    background: var(--surface);
+  }
+
+  .field {
+    @apply w-full rounded-xl border px-3 py-2.5 text-sm outline-none;
+    border-color: var(--border);
+    background: var(--surface);
+    color: var(--text);
+  }
+
+  .field:focus {
+    border-color: var(--accent);
+  }
+
+  .label {
+    @apply mb-1.5 block text-[11px] font-semibold tracking-wider uppercase;
+    color: var(--muted);
+  }
+
+  .muted {
+    color: var(--muted);
+  }
+}
+
+/* Hide scrollbars on horizontal chip rows without losing scrollability */
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+@keyframes sheet-up {
+  from {
+    transform: translateY(28px);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.animate-sheet {
+  animation: sheet-up 0.24s cubic-bezier(0.2, 0.9, 0.2, 1);
+}
+
+.animate-fade {
+  animation: fade-in 0.16s ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-sheet,
+  .animate-fade {
+    animation: none;
+  }
+}
