@@ -19,10 +19,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
@@ -33,28 +33,24 @@ jobs:
       - name: Test
         run: npm test
 
+      # Resolves the site's base path (e.g. "/routine" for a project site, "" for a
+      # user site or a custom domain) so the build never has to guess it.
+      - name: Configure Pages
+        id: pages
+        uses: actions/configure-pages@v6
+
       - name: Build
         env:
-          # Optional override. Set a repository variable BASE_PATH (for example "/" for a
-          # custom domain). When unset, the base is derived from the repository name.
+          # Escape hatch for local/other deployments. Leave unset to use the Pages base path.
           BASE_PATH_OVERRIDE: ${{ vars.BASE_PATH }}
         run: |
           set -euo pipefail
-          if [ -n "${BASE_PATH_OVERRIDE}" ]; then
-            export BASE_PATH="${BASE_PATH_OVERRIDE}"
-          elif [[ "${GITHUB_REPOSITORY#*/}" == *.github.io ]]; then
-            export BASE_PATH="/"
-          else
-            export BASE_PATH="/${GITHUB_REPOSITORY#*/}/"
-          fi
-          echo "Building with BASE_PATH=${BASE_PATH}"
-          npm run build
-
-      - name: Configure Pages
-        uses: actions/configure-pages@v5
+          BASE_PATH="${BASE_PATH_OVERRIDE:-${{ steps.pages.outputs.base_path }}}"
+          echo "Building with BASE_PATH='${BASE_PATH}'"
+          BASE_PATH="${BASE_PATH}" npm run build
 
       - name: Upload artifact
-        uses: actions/upload-pages-artifact@v3
+        uses: actions/upload-pages-artifact@v5
         with:
           path: dist
 
@@ -67,4 +63,4 @@ jobs:
     steps:
       - name: Deploy to GitHub Pages
         id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
