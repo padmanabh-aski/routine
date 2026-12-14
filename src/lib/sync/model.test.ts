@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  adoptRoutine,
   compareStamps,
   deleteBlock,
   docFromAppData,
@@ -9,6 +10,8 @@ import {
   project,
   putBlock,
   replaceDayType,
+  routineConflicts,
+  routineCounts,
   sameDoc,
   setLogNote,
   setMark,
@@ -186,5 +189,76 @@ describe('docFromAppData', () => {
     expect(projected.settings).toEqual(app.settings)
     expect(projected.overrides).toEqual(app.overrides)
     expect(projected.logs['2026-12-12']).toEqual(app.logs['2026-12-12'])
+  })
+})
+
+describe('joining two devices', () => {
+  it('reports day types where both sides built their own routine', () => {
+    const local = putBlock(emptyDoc(), 'weekday', block('a', 540, 600), stamp(100))
+    const room = putBlock(emptyDoc(), 'weekday', block('b', 540, 600), stamp(200, DEVICE_B))
+    expect(routineConflicts(local, room)).toEqual([{ dayType: 'weekday', local: 1, room: 1 }])
+  })
+
+  it('stays quiet when this routine already came from the room', () => {
+    const room = putBlock(emptyDoc(), 'weekday', block('a', 540, 600), stamp(100))
+    expect(routineConflicts(mergeDocs(emptyDoc(), room), room)).toEqual([])
+  })
+
+  it('does not report a day type only one side has built', () => {
+    const local = putBlock(emptyDoc(), 'weekend', block('w', 600, 660), stamp(100))
+    const room = putBlock(emptyDoc(), 'weekday', block('b', 540, 600), stamp(200, DEVICE_B))
+    expect(routineConflicts(local, room)).toEqual([])
+  })
+
+  it('adopts the room routine for shared day types and keeps the rest', () => {
+    const local = putBlock(
+      putBlock(emptyDoc(), 'weekday', block('a', 540, 600), stamp(100)),
+      'weekend',
+      block('w', 600, 660),
+      stamp(100),
+    )
+    const room = putBlock(emptyDoc(), 'weekday', block('b', 540, 600), stamp(200, DEVICE_B))
+    const joined = adoptRoutine(mergeDocs(local, room), room, stamp(300))
+    expect(project(joined).routine.weekday.map((entry) => entry.id)).toEqual(['b'])
+    expect(project(joined).routine.weekend.map((entry) => entry.id)).toEqual(['w'])
+  })
+
+  it('makes both devices converge on one routine', () => {
+    const local = putBlock(emptyDoc(), 'weekday', block('a', 540, 600), stamp(100))
+    const room = putBlock(emptyDoc(), 'weekday', block('b', 540, 600), stamp(200, DEVICE_B))
+    const joined = adoptRoutine(mergeDocs(local, room), room, stamp(300))
+    const otherDevice = mergeDocs(room, joined)
+    expect(project(otherDevice).routine.weekday.map((entry) => entry.id)).toEqual(['b'])
+    expect(project(joined).routine.weekday.map((entry) => entry.id)).toEqual(['b'])
+  })
+
+  it('keeps check-ins when this device adopts the other routine', () => {
+    const marked = setMark(
+      putBlock(emptyDoc(), 'weekday', block('a', 540, 600), stamp(100)),
+      '2026-12-14',
+      'weekday',
+      'a',
+      'done',
+      60,
+      stamp(110),
+    )
+    const room = putBlock(emptyDoc(), 'weekday', block('b', 540, 600), stamp(200, DEVICE_B))
+    const joined = adoptRoutine(mergeDocs(marked, room), room, stamp(300))
+    expect(project(joined).routine.weekday.map((entry) => entry.id)).toEqual(['b'])
+    expect(project(joined).logs['2026-12-14']?.marks.a).toBe('done')
+  })
+
+  it('counts live blocks per day type', () => {
+    const doc = deleteBlock(
+      putBlock(
+        putBlock(emptyDoc(), 'weekday', block('a', 60, 120), stamp(100)),
+        'weekday',
+        block('b', 180, 240),
+        stamp(100),
+      ),
+      'a',
+      stamp(200),
+    )
+    expect(routineCounts(doc)).toEqual({ weekday: 1, weekend: 0 })
   })
 })

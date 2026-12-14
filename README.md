@@ -34,7 +34,7 @@ Open <http://localhost:5173>. Everything is usable immediately; tap a template o
 screen to see a full routine.
 
 ```sh
-npm test        # 81 unit tests: time engine, schedule logic, .ics, sync merge, crypto, worker
+npm test        # 88 unit tests: time engine, schedule logic, .ics, sync merge, crypto, worker
 npm run build   # type-check + production build in dist/
 npm run preview # serve the production build locally
 npm run icons   # regenerate PWA icons (pure Node, no image deps)
@@ -133,8 +133,19 @@ nothing to maintain); `worker/README.md` explains how to rebuild it from scratch
    code like `K7QM-3RTA-9WXD-2FHB`. The live build is already pointed at the sync server, so there is
    nothing to paste.
 2. On the second device: enter that code under **Join**, once.
-3. Done. Both devices now pull on open, on focus, when the tab becomes visible, every 30 seconds, and
-   push a couple of seconds after any change.
+3. Done. Both devices now pull on open, on focus, when the app becomes visible or regains the network,
+   every 30 seconds, and push a couple of seconds after any change.
+
+If the second device already has a routine of its own, joining asks which one to keep. **Use the other
+device's routine** is the usual answer: it replaces this device's blocks for the same days, keeps the
+check-ins, and stops both routines showing side by side. **Keep both** is there if you really want the
+two merged; duplicate blocks are the expected result.
+
+How it moves: the whole document is one encrypted blob with a version number. To sync, a device pulls
+the blob, merges it record by record, and pushes the result back with the version it pulled. If another
+device wrote in between, the server answers `409`, and the device repeats pull-merge-push (up to three
+times) instead of overwriting. The header dot shows the last successful sync, and **Settings → Devices
+→ Sync now** forces a round trip.
 
 How it behaves:
 
@@ -147,7 +158,8 @@ How it behaves:
 - **Deletes stick.** Removals are tombstoned, so a block deleted on one device doesn't come back from
   the other's older copy.
 - **Offline is normal.** Edits keep working; the header shows a red dot if the server is unreachable
-  and the next successful sync carries everything over.
+  and the next successful sync carries everything over. A phone that was asleep catches up when the
+  app is opened, because iOS suspends timers in the background.
 - **Leaving is safe.** *Stop syncing on this device* keeps all local data.
 
 The Worker also enforces optimistic concurrency (`ifVersion`), so two devices writing at the same

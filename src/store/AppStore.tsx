@@ -14,6 +14,7 @@ import type { AppData, Block, DayLog, DayType, MarkStatus, Routine, Settings } f
 import { dbPromise } from './db'
 import {
   DEFAULT_SETTINGS,
+  adoptRoutine,
   deleteBlock,
   docFromAppData,
   emptyDoc,
@@ -22,6 +23,8 @@ import {
   project,
   putBlock,
   replaceDayType,
+  routineConflicts,
+  routineCounts,
   sameDoc,
   setLogNote,
   setMark,
@@ -44,12 +47,25 @@ const EMPTY_ROUTINE: Routine = { weekday: [], weekend: [] }
 const DEVICE_KEY = 'routine:device-id'
 const SYNC_CODE_KEY = 'routine:sync-code'
 const SYNC_SERVER_KEY = 'routine:sync-server'
+const SYNC_LAST_KEY = 'routine:sync-last'
 const DEFAULT_SERVER_URL = (import.meta.env.VITE_SYNC_URL as string | undefined)?.trim() ?? ''
 const SYNC_INTERVAL_MS = 30_000
 const PUSH_DEBOUNCE_MS = 2_500
 const FIRST_SYNC_DELAY_MS = 600
 
 export type SyncStatus = 'off' | 'idle' | 'syncing' | 'error'
+
+export type JoinStrategy = 'ask' | 'adopt-remote' | 'merge-both'
+
+export interface JoinResult {
+  ok: boolean
+  error?: string
+  /**
+   * Set when this device already has a routine of its own for a day type the room also has.
+   * Nothing was written: the caller asks which routine should win and calls joinSync again.
+   */
+  needsChoice?: { local: Record<DayType, number>; room: Record<DayType, number> }
+}
 
 export interface SyncInfo {
   status: SyncStatus
@@ -77,7 +93,7 @@ interface StoreValue {
   resetAll: () => void
   sync: SyncInfo
   createSyncCode: () => Promise<void>
-  joinSync: (code: string) => Promise<{ ok: boolean; error?: string }>
+  joinSync: (code: string, strategy?: JoinStrategy) => Promise<JoinResult>
   setServerUrl: (url: string) => void
   syncNow: () => Promise<void>
   stopSync: () => void
@@ -193,7 +209,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
   })
   const [serverUrl, setServerUrlState] = useState(() => readLocal(SYNC_SERVER_KEY) ?? DEFAULT_SERVER_URL)
   const [status, setStatus] = useState<SyncStatus>(() => (syncCode ? 'idle' : 'off'))
-  const [lastSyncAt, setLastSyncAt] = useState<number | null>(null)
+  const [lastSyncAt, setLastSyncAt] = useState<number | null>(() => {
+    const stored = readLocal(SYNC_LAST_KEY)
+    const parsed = stored ? Number(stored) : null
+    return parsed && Number.isFinite(parsed) ? parsed : null
+  })
   const [syncError, setSyncError] = useState<string | null>(null)
   const [room, setRoom] = useState<string | null>(null)
 
@@ -329,6 +349,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setDirtyTick((tick) => tick + 1)
   }, [])
 
+  const markSynced = useCallback(() => {
+    const now = Date.now()
+    setLastSyncAt(now)
+    writeLocal(SYNC_LAST_KEY, String(now))
+  }, [])
+
   const setBlocks = useCallback(
     (dayType: DayType, blocks: Block[]) => {
       mutate(replaceDayType(docRef.current, dayType, blocks, stamp()))
@@ -458,7 +484,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       }
 
       if (!settled) throw new SyncError('Could not save — another device kept changing the routine.')
-      setLastSyncAt(Date.now())
+      markSynced()
       setStatus('idle')
     } catch (error) {
       setSyncError(messageOf(error))
@@ -466,7 +492,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     } finally {
       busyRef.current = false
     }
-  }, [persist])
+  }, [persist, markSynced])
 
   const syncNow = useCallback(async () => {
     await runSync()
@@ -484,7 +510,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [runSync])
 
   const joinSync = useCallback(
-    async (input: string): Promise<{ ok: boolean; error?: string }> => {
+    async (input: string, strategy: JoinStrategy = 'ask'): Promise<JoinResult> => {
       const normalized = normalizeSyncCode(input)
       if (!normalized) {
         return { ok: false, error: 'That code should be 16 characters, like K7QM-3RTA-9WXD-2FHB.' }
@@ -506,16 +532,31 @@ export function AppProvider({ children }: { children: ReactNode }) {
           return { ok: false, error: 'No routine found for that code. Check it on the other device.' }
         }
         const remoteDoc = await decryptDoc(normalized, remote.payload)
-        const merged = mergeDocs(docRef.current, remoteDoc)
-        docRef.current = merged
+
+        if (strategy === 'ask' && routineConflicts(docRef.current, remoteDoc).length > 0) {
+          // Both sides built a routine out of whole cloth: merging would show every block twice.
+          // Stop before writing and let the person decide which routine this device should show.
+          setStatus('idle')
+          return {
+            ok: false,
+            needsChoice: { local: routineCounts(docRef.current), room: routineCounts(remoteDoc) },
+          }
+        }
+
+        let merged = mergeDocs(docRef.current, remoteDoc)
+        // Another device's clock may run ahead; adopt its highest stamp so this device's edits
+        // (including the tombstones below) still win the per-record comparison.
         stampRef.current = Math.max(stampRef.current, highestStamp(merged))
+        if (strategy === 'adopt-remote') merged = adoptRoutine(merged, remoteDoc, stamp())
+
+        docRef.current = merged
         setDoc(merged)
         void persist(merged)
 
         codeRef.current = normalized
         setSyncCode(normalized)
         writeLocal(SYNC_CODE_KEY, normalized)
-        setLastSyncAt(Date.now())
+        markSynced()
         setStatus('idle')
         await runSync()
         return { ok: true }
@@ -525,7 +566,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         return { ok: false, error: messageOf(error) }
       }
     },
-    [persist, runSync],
+    [persist, runSync, stamp, markSynced],
   )
 
   const setServerUrl = useCallback((url: string) => {
@@ -539,26 +580,34 @@ export function AppProvider({ children }: { children: ReactNode }) {
     codeRef.current = null
     setSyncCode(null)
     writeLocal(SYNC_CODE_KEY, null)
+    writeLocal(SYNC_LAST_KEY, null)
     setStatus('off')
     setSyncError(null)
     setLastSyncAt(null)
   }, [])
 
-  // Pull on open, when the tab becomes visible again, on focus, and on a slow timer.
+  // Pull on open, when the tab becomes visible again, on focus, when the connection returns,
+  // and on a slow timer. A phone suspends the timer while the app is in the background, so the
+  // visibility/pageshow handlers are what make an edit on the other device appear on unlock.
   useEffect(() => {
     if (!ready || !syncCode) return
-    const kick = () => {
+    const kick = () => void runSync()
+    const tick = () => {
       if (document.visibilityState === 'visible') void runSync()
     }
-    const first = window.setTimeout(kick, FIRST_SYNC_DELAY_MS)
-    const interval = window.setInterval(kick, SYNC_INTERVAL_MS)
+    const first = window.setTimeout(tick, FIRST_SYNC_DELAY_MS)
+    const interval = window.setInterval(tick, SYNC_INTERVAL_MS)
     document.addEventListener('visibilitychange', kick)
     window.addEventListener('focus', kick)
+    window.addEventListener('online', kick)
+    window.addEventListener('pageshow', kick)
     return () => {
       window.clearTimeout(first)
       window.clearInterval(interval)
       document.removeEventListener('visibilitychange', kick)
       window.removeEventListener('focus', kick)
+      window.removeEventListener('online', kick)
+      window.removeEventListener('pageshow', kick)
     }
   }, [ready, syncCode, runSync])
 

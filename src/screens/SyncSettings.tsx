@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { useStore } from '../store/AppStore'
+import { useStore, type JoinStrategy } from '../store/AppStore'
+import type { DayType } from '../types'
 import { CopyIcon, RefreshIcon, SyncIcon } from '../components/icons'
 
 function ago(timestamp: number | null, now = Date.now()): string {
@@ -14,12 +15,22 @@ function ago(timestamp: number | null, now = Date.now()): string {
   return `${Math.round(hours / 24)}d ago`
 }
 
+function describeCounts(counts: Record<DayType, number>): string {
+  const parts = (['weekday', 'weekend'] as const)
+    .filter((dayType) => counts[dayType] > 0)
+    .map((dayType) => `${dayType} ${counts[dayType]}`)
+  return parts.length > 0 ? parts.join(' · ') : 'nothing yet'
+}
+
 export function SyncSettings() {
   const { sync, createSyncCode, joinSync, setServerUrl, syncNow, stopSync } = useStore()
   const [joinValue, setJoinValue] = useState('')
   const [serverDraft, setServerDraft] = useState(sync.serverUrl)
   const [busy, setBusy] = useState(false)
   const [joinError, setJoinError] = useState<string | null>(null)
+  const [conflict, setConflict] = useState<{ local: Record<DayType, number>; room: Record<DayType, number> } | null>(
+    null,
+  )
   const [copied, setCopied] = useState(false)
   const [editingServer, setEditingServer] = useState(!sync.serverUrl)
 
@@ -30,7 +41,9 @@ export function SyncSettings() {
       : sync.status === 'error'
         ? 'Needs attention'
         : paired
-          ? `Synced ${ago(sync.lastSyncAt)}`
+          ? sync.lastSyncAt
+            ? `Synced ${ago(sync.lastSyncAt)}`
+            : 'Waiting for first sync'
           : 'Off'
 
   const statusColor =
@@ -49,6 +62,19 @@ export function SyncSettings() {
   const saveServer = () => {
     setServerUrl(serverDraft)
     setEditingServer(false)
+  }
+
+  const resolveJoin = async (strategy: JoinStrategy) => {
+    setBusy(true)
+    setJoinError(null)
+    const result = await joinSync(joinValue, strategy)
+    setBusy(false)
+    if (!result.ok) {
+      setJoinError(result.error ?? 'Could not join.')
+      return
+    }
+    setConflict(null)
+    setJoinValue('')
   }
 
   return (
@@ -169,8 +195,13 @@ export function SyncSettings() {
               setJoinError(null)
               const result = await joinSync(joinValue)
               setBusy(false)
-              if (!result.ok) setJoinError(result.error ?? 'Could not join.')
-              else setJoinValue('')
+              if (result.needsChoice) {
+                setConflict(result.needsChoice)
+              } else if (!result.ok) {
+                setJoinError(result.error ?? 'Could not join.')
+              } else {
+                setJoinValue('')
+              }
             }}
           >
             <label className="label" htmlFor="sync-code">
@@ -186,7 +217,10 @@ export function SyncSettings() {
                 autoCapitalize="characters"
                 spellCheck={false}
                 inputMode="text"
-                onChange={(event) => setJoinValue(event.target.value)}
+                onChange={(event) => {
+                  setJoinValue(event.target.value)
+                  if (conflict) setConflict(null)
+                }}
               />
               <button type="submit" className="btn btn-soft" disabled={busy || joinValue.trim().length < 16}>
                 Join
@@ -198,6 +232,47 @@ export function SyncSettings() {
               </p>
             )}
           </form>
+
+          {conflict && (
+            <div
+              className="mt-3 rounded-xl border p-3"
+              style={{ borderColor: 'var(--border)', background: 'var(--surface-2)' }}
+            >
+              <p className="text-sm font-medium">This device already has a routine</p>
+              <p className="muted mt-1 text-[11px] leading-relaxed">
+                This device: <strong>{describeCounts(conflict.local)}</strong> · Other device:{' '}
+                <strong>{describeCounts(conflict.room)}</strong>. Both devices can only show one routine per day.
+                Taking the other device&apos;s keeps your check-ins and removes the duplicates; keeping both puts
+                the two routines side by side.
+              </p>
+              <div className="mt-2.5 grid gap-2">
+                <button
+                  type="button"
+                  className="btn btn-primary w-full"
+                  disabled={busy}
+                  onClick={() => void resolveJoin('adopt-remote')}
+                >
+                  Use the other device&apos;s routine
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-soft w-full"
+                  disabled={busy}
+                  onClick={() => void resolveJoin('merge-both')}
+                >
+                  Keep both routines
+                </button>
+              </div>
+              <button
+                type="button"
+                className="mt-2 text-[11px] underline"
+                style={{ color: 'var(--muted)' }}
+                onClick={() => setConflict(null)}
+              >
+                Cancel
+              </button>
+            </div>
+          )}
         </>
       )}
     </div>

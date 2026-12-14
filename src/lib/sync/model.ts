@@ -179,6 +179,76 @@ export function mergeDocs(a: SyncDoc, b: SyncDoc): SyncDoc {
   return out
 }
 
+/** How many live blocks each day type has. */
+export function routineCounts(doc: SyncDoc): Record<DayType, number> {
+  const counts: Record<DayType, number> = { weekday: 0, weekend: 0 }
+  for (const block of Object.values(doc.blocks)) {
+    if (!block.deleted) counts[block.dayType] += 1
+  }
+  return counts
+}
+
+export interface RoutineConflict {
+  dayType: DayType
+  /** Live blocks this device has for the day type. */
+  local: number
+  /** Live blocks the room has for the day type. */
+  room: number
+}
+
+/**
+ * Day types where this device and the room each have a routine of their own.
+ *
+ * Two devices that built a routine independently share no block ids, so a plain merge would
+ * show both routines at once — every block twice. Joining has to choose for these day types.
+ */
+export function routineConflicts(local: SyncDoc, room: SyncDoc): RoutineConflict[] {
+  const roomIds = new Set<string>()
+  const roomCounts: Record<DayType, number> = { weekday: 0, weekend: 0 }
+  for (const block of Object.values(room.blocks)) {
+    if (block.deleted) continue
+    roomIds.add(block.id)
+    roomCounts[block.dayType] += 1
+  }
+
+  const localCounts: Record<DayType, number> = { weekday: 0, weekend: 0 }
+  const localOnly: Record<DayType, number> = { weekday: 0, weekend: 0 }
+  for (const block of Object.values(local.blocks)) {
+    if (block.deleted) continue
+    localCounts[block.dayType] += 1
+    if (!roomIds.has(block.id)) localOnly[block.dayType] += 1
+  }
+
+  const conflicts: RoutineConflict[] = []
+  for (const dayType of ['weekday', 'weekend'] as const) {
+    if (roomCounts[dayType] > 0 && localOnly[dayType] > 0) {
+      conflicts.push({ dayType, local: localCounts[dayType], room: roomCounts[dayType] })
+    }
+  }
+  return conflicts
+}
+
+/**
+ * Make the room's routine the one both devices show: for every day type the room defines, this
+ * device's own blocks are tombstoned, so the merge converges instead of doubling up. Day types
+ * the room has not built are left alone, and check-ins are logs rather than blocks, so they stay.
+ */
+export function adoptRoutine(local: SyncDoc, room: SyncDoc, s: Stamp): SyncDoc {
+  const roomDays = new Set<DayType>()
+  for (const block of Object.values(room.blocks)) {
+    if (!block.deleted) roomDays.add(block.dayType)
+  }
+
+  let changed = false
+  const blocks = { ...local.blocks }
+  for (const [id, block] of Object.entries(blocks)) {
+    if (block.deleted || !roomDays.has(block.dayType) || room.blocks[id]) continue
+    blocks[id] = { ...block, deleted: true, s }
+    changed = true
+  }
+  return changed ? { ...local, blocks } : local
+}
+
 function toBlock(block: DocBlock): Block {
   return {
     id: block.id,
