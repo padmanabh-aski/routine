@@ -3,7 +3,7 @@ import type { Block } from '../types'
 import { CATEGORIES, findGaps, sortBlocks, timelineSpan } from '../lib/schedule'
 import { clamp, formatDuration, formatTime, snap } from '../lib/time'
 
-const PX_PER_MIN = 1
+const PX_PER_MIN = 1.5
 const GUTTER = 52
 
 interface DragState {
@@ -141,7 +141,11 @@ export function TimelineEditor({ blocks, hour12, onChange, onOpen, onAddAt }: Ti
         const displayStart = active ? active.start : block.start
         const displayEnd = active ? active.end : block.end
         const top = (displayStart - span.start) * PX_PER_MIN
-        const blockHeight = Math.max(24, (displayEnd - displayStart) * PX_PER_MIN - 2)
+        // Never taller than the slot: a minimum height used to paint a short block (15 min) over the
+        // top of the next one, which read as an overlap even though the times were adjacent.
+        const blockHeight = Math.max(6, (displayEnd - displayStart) * PX_PER_MIN - 2)
+        const dense = blockHeight < 26
+        const showRange = blockHeight >= 40
         const indent = Math.min(2, sorted.filter((other) => other.id !== block.id && other.start < block.start && other.end > block.start).length) * 9
         const dragging = active !== null
 
@@ -160,7 +164,7 @@ export function TimelineEditor({ blocks, hour12, onChange, onOpen, onAddAt }: Ti
                 onOpen(block)
               }
             }}
-            className="absolute touch-none overflow-hidden rounded-xl border px-3 py-1.5 text-left outline-none"
+            className={`absolute touch-none overflow-hidden rounded-lg border text-left outline-none ${dense ? 'px-2' : 'px-3 py-1.5'}`}
             style={{
               top,
               height: blockHeight,
@@ -173,28 +177,28 @@ export function TimelineEditor({ blocks, hour12, onChange, onOpen, onAddAt }: Ti
               cursor: dragging ? 'grabbing' : 'grab',
             }}
           >
-            <div className="flex items-center gap-2">
+            <div className={`flex items-center gap-2 ${dense ? 'h-full' : ''}`}>
               <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: meta.color }} />
-              <span className="truncate text-[13px] font-medium">{block.title}</span>
-              <span className="muted ml-auto shrink-0 text-[10px] tabular-nums">
+              <span className={`truncate font-medium ${dense ? 'text-[11px]' : 'text-[13px]'}`}>{block.title}</span>
+              <span className={`muted ml-auto shrink-0 tabular-nums ${dense ? 'text-[9px]' : 'text-[10px]'}`}>
                 {formatTime(displayStart, hour12)}
               </span>
             </div>
-            {blockHeight > 44 && (
+            {showRange && (
               <p className="muted mt-0.5 truncate text-[11px]">
                 {formatTime(displayStart, hour12)} – {formatTime(displayEnd, hour12)}
                 {block.details ? ` · ${block.details}` : ''}
               </p>
             )}
             <div
-              className="absolute inset-x-0 top-0 h-2.5 cursor-ns-resize"
+              className="absolute inset-x-0 top-0 h-1.5 cursor-ns-resize"
               onPointerDown={(event) => beginDrag(event, block, 'start')}
               onPointerMove={moveDrag}
               onPointerUp={endDrag}
               onPointerCancel={() => setDrag(null)}
             />
             <div
-              className="absolute inset-x-0 bottom-0 h-2.5 cursor-ns-resize"
+              className="absolute inset-x-0 bottom-0 h-1.5 cursor-ns-resize"
               onPointerDown={(event) => beginDrag(event, block, 'end')}
               onPointerMove={moveDrag}
               onPointerUp={endDrag}
