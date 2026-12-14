@@ -12,11 +12,12 @@ import {
 import { dateKey } from '../lib/time'
 import { useStore } from '../store/AppStore'
 import { BellIcon, CalendarIcon, DownloadIcon, UploadIcon } from '../components/icons'
+import { SyncSettings } from './SyncSettings'
 
 const LEAD_OPTIONS = [0, 5, 10, 15, 30]
 
 export function Settings() {
-  const { data, setSettings, importData, resetAll } = useStore()
+  const { data, sync, setSettings, exportData, importData, resetAll } = useStore()
   const [permission, setPermission] = useState(notificationPermission())
   const [importMessage, setImportMessage] = useState<{ text: string; ok: boolean } | null>(null)
   const [confirmReset, setConfirmReset] = useState(false)
@@ -31,18 +32,20 @@ export function Settings() {
   }
 
   const exportBackup = () => {
-    downloadFile(`routine-backup-${dateKey(new Date())}.json`, JSON.stringify(data, null, 2), 'application/json')
+    downloadFile(`routine-backup-${dateKey(new Date())}.json`, exportData(), 'application/json')
   }
 
   return (
-    <div className="space-y-5">
+    <div>
       <header>
         <p className="muted text-[11px] font-semibold tracking-wider uppercase">Settings</p>
         <h1 className="mt-0.5 text-[22px] font-semibold tracking-tight">Make it yours</h1>
       </header>
 
+      {/* Columns rather than a grid: settings cards vary a lot in height and a grid leaves holes. */}
+      <div className="mt-5 space-y-5 md:columns-2 md:gap-5 md:space-y-0">
       {!installed && (
-        <section className="card p-4">
+        <section className="card p-4 md:mb-5 md:break-inside-avoid">
           <div className="flex items-start gap-3">
             <div
               className="grid h-9 w-9 shrink-0 place-items-center rounded-xl"
@@ -147,6 +150,10 @@ export function Settings() {
         </div>
       </Group>
 
+      <Group title="Devices">
+        <SyncSettings />
+      </Group>
+
       <Group title="Calendar (works when closed)">
         <div className="px-4 py-3.5">
           <p className="flex items-center gap-1.5 text-sm font-medium">
@@ -228,7 +235,9 @@ export function Settings() {
         <div className="px-4 py-3.5">
           <p className="text-sm font-medium">Backup & restore</p>
           <p className="muted mt-1 text-xs leading-relaxed">
-            Everything lives on this device. Export a backup before clearing browser data or switching phones.
+            {sync.code
+              ? 'A backup is still worth keeping: it restores everything in one file if you ever leave sync behind.'
+              : 'Everything lives on this device. Export a backup before clearing browser data or switching phones.'}
           </p>
           <div className="mt-3 grid grid-cols-2 gap-2">
             <button type="button" className="btn btn-soft" onClick={exportBackup}>
@@ -292,7 +301,9 @@ export function Settings() {
         </div>
       </Group>
 
-      <p className="muted pb-2 text-center text-[11px]">
+      </div>
+
+      <p className="muted mt-5 pb-2 text-center text-[11px]">
         Routine 1.0 · times follow your device clock and timezone
       </p>
     </div>
@@ -301,7 +312,7 @@ export function Settings() {
 
 function Group({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <section className="space-y-1.5">
+    <section className="space-y-1.5 md:mb-5 md:break-inside-avoid">
       <h2 className="label px-1">{title}</h2>
       <div className="card" style={{ borderColor: 'var(--border)' }}>
         {children}

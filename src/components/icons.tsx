@@ -165,3 +165,23 @@ export function SlashIcon(props: IconProps) {
     </Icon>
   )
 }
+
+export function SyncIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M21 8H8a3 3 0 0 0-3 3v1" />
+      <path d="m18 5 3 3-3 3" />
+      <path d="M3 16h13a3 3 0 0 0 3-3v-1" />
+      <path d="m6 19-3-3 3-3" />
+    </Icon>
+  )
+}
+
+export function RefreshIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M20 11a8 8 0 1 0-2.3 5.7" />
+      <path d="M20 5v6h-6" />
+    </Icon>
+  )
+}

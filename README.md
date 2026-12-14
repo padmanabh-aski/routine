@@ -1,10 +1,11 @@
 # Routine
 
-A phone-first, local-only daily time-blocking app. You define a weekday routine and a weekend
-routine as time blocks; during the day it shows what you should be doing now, what's next, and
-nudges you five minutes before each transition.
+A daily time-blocking app that opens on your phone and on your desktop, with the same routine on
+both. You define a weekday routine and a weekend routine as time blocks; during the day it shows
+what you should be doing now, what's next, and nudges you five minutes before each transition.
 
-Built as an installable PWA: no accounts, no server, no tracking. Data lives in the browser.
+Built as an installable PWA with no accounts and no tracking. Data lives in the browser, and sync —
+when you turn it on — is end-to-end encrypted through a ~120-line Worker you own.
 
 ## What it does
 
@@ -17,6 +18,10 @@ Built as an installable PWA: no accounts, no server, no tracking. Data lives in 
   block, and recent notes. Days you didn't check in are skipped, not punished.
 - **Reminders** — in-app notifications while the app is open, plus a calendar export so your phone
   reminds you even when the app is closed.
+- **Two devices, one routine** — the phone and the desktop converge on the same plan and the same
+  check-ins. Edits merge per block, so ticking something off on your phone never erases what you did
+  at your desk. See [Sync](#sync-across-devices).
+- **Desktop layout** — a top bar and a two-column Today view above 768 px, the phone layout below.
 
 ## Quick start
 
@@ -29,14 +34,14 @@ Open <http://localhost:5173>. Everything is usable immediately; tap a template o
 screen to see a full routine.
 
 ```sh
-npm test        # 44 unit tests for the time engine, schedule logic and .ics generation
+npm test        # 81 unit tests: time engine, schedule logic, .ics, sync merge, crypto, worker
 npm run build   # type-check + production build in dist/
 npm run preview # serve the production build locally
 npm run icons   # regenerate PWA icons (pure Node, no image deps)
 ```
 
 Deploy `dist/` to any static host (Vercel, Netlify, Cloudflare Pages, GitHub Pages, …). No backend
-is required.
+is required — sync is opt-in and lives in `worker/` if you want it.
 
 ## Deploying to GitHub Pages
 
@@ -110,13 +115,41 @@ block. If you change your routine, re-download the file and add it again.
 
 ## Your data
 
-- Stored in **IndexedDB** (database `routine`: `meta` + `logs`), with `navigator.storage.persist()`
-  requested on load. This is more durable on iOS than `localStorage`.
-- **Settings → Backup** exports a JSON file and restores one.
+- Stored in **IndexedDB** (database `routine`, key `sync-doc` in the `meta` store) as a versioned
+  document, with `navigator.storage.persist()` requested on load. More durable on iOS than
+  `localStorage`.
+- **Settings → Backup** exports a JSON file and restores one, on either the old or the new format.
 - **Settings → Reset all data** clears routines, check-ins and settings.
-- There is no sync: the assumption is that the phone is where you check in. Editing on desktop and
-  checking in on the phone keeps the routine aligned through the calendar export, but the two
-  copies of history are independent until a sync backend exists.
+- Without sync, everything stays on the device you typed it on. With sync, the document is merged
+  through your own server — never a third party's.
+
+## Sync across devices
+
+Sync is opt-in and needs one small piece of infrastructure: a Cloudflare Worker that stores encrypted
+blobs. `worker/README.md` has the three commands to deploy it (free tier, nothing to maintain).
+
+1. On the first device: **Settings → Devices → Start syncing from this device**. It shows a pairing
+   code like `K7QM-3RTA-9WXD-2FHB`.
+2. On the second device: enter that code under **Join**, once.
+3. Done. Both devices now pull on open, on focus, when the tab becomes visible, every 30 seconds, and
+   push a couple of seconds after any change.
+
+How it behaves:
+
+- **The code is the key.** Everything is encrypted with AES-GCM using a key derived from it, so the
+  server stores bytes it cannot read. There are no passwords and no accounts. A mistyped code is
+  rejected instead of silently creating an empty room.
+- **Check-ins merge, they don't overwrite.** Each block, each check-in, each note and each setting
+  carries a timestamp plus a device id; merging is per record, last write wins. Marking a block done
+  on the phone while the desktop marks a different one leaves both marked.
+- **Deletes stick.** Removals are tombstoned, so a block deleted on one device doesn't come back from
+  the other's older copy.
+- **Offline is normal.** Edits keep working; the header shows a red dot if the server is unreachable
+  and the next successful sync carries everything over.
+- **Leaving is safe.** *Stop syncing on this device* keeps all local data.
+
+The Worker also enforces optimistic concurrency (`ifVersion`), so two devices writing at the same
+moment can't clobber each other — the loser merges and retries.
 
 ## How it's put together
 
@@ -128,9 +161,13 @@ src/
 │   ├── schedule.ts           current/next resolution, gaps, overlaps, validation, categories
 │   ├── ics.ts                RFC 5545 generation: weekly RRULE events + VALARM
 │   ├── templates.ts          starter routines
-│   └── download.ts           blob download helper
+│   ├── download.ts           blob download helper
+│   └── sync/
+│       ├── model.ts          stamped document, merge (LWW + tombstones), projection to AppData
+│       ├── crypto.ts         pairing codes, HKDF key derivation, AES-GCM envelope
+│       └── client.ts         the tiny GET/PUT protocol
 ├── store/
-│   ├── AppStore.tsx          React context, mutations, debounced IndexedDB persistence
+│   ├── AppStore.tsx          React context, mutations, persistence, sync loop
 │   ├── db.ts                 IndexedDB schema (idb)
 │   └── useNow.ts             ticking clock that resyncs on focus
 ├── components/               timeline editor, block sheet, countdown ring, tab bar, reminders
@@ -141,6 +178,8 @@ Design decisions worth knowing:
 
 - Times are **integers (minutes from midnight)**, never `Date` objects in the model — this keeps the
   edge cases testable. Blocks cannot cross midnight.
+- The UI renders **projected** data; the stored document is the sync-friendly one with timestamps and
+  tombstones. `project()` is pure and covered by tests, so the two never drift.
 - `scheduleState()` treats a block as current when `start <= now < end`, so a block hand-off at
   12:00 belongs to the block that starts at 12:00. Overlaps resolve to the block that started last.
 - Persistence is debounced 250 ms and flushed on `visibilitychange`, so closing the tab doesn't lose
@@ -149,8 +188,9 @@ Design decisions worth knowing:
 ## Limitations / next steps
 
 - In-app notifications only fire while the app is running (platform limitation).
-- No cross-device sync yet.
-- A Web Push backend (VAPID + a per-minute scheduler) is the planned Phase 3: it would turn the
-  calendar bridge into true push and enable check-in sync. The `store/` layer is the seam for it.
+- Sync has no conflicts to speak of by design, but it is not realtime: expect up to 30 seconds on an
+  idle device, or an instant pull when you switch to it.
+- A Web Push backend (VAPID + a per-minute scheduler) is the next step: it would turn the calendar
+  bridge into true push. The Worker is the obvious place to host the scheduler.
 - Possible follow-ups: a dynamic calendar subscription feed (`webcal://`), focus mode, a "shift the
   rest of my day by 15 minutes" action, and editable templates.

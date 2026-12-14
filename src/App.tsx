@@ -19,13 +19,13 @@ function Shell() {
 
   return (
     <div className="min-h-dvh">
-      <main className="mx-auto w-full max-w-md px-4 pt-[calc(env(safe-area-inset-top)+20px)] pb-32">
+      <TabBar tab={tab} onChange={setTab} />
+      <main className="mx-auto w-full max-w-md px-4 pt-[calc(env(safe-area-inset-top)+20px)] pb-32 md:max-w-5xl md:px-6 md:pt-7 md:pb-14">
         {tab === 'today' && <Today onNavigate={setTab} />}
         {tab === 'plan' && <Plan onNavigate={setTab} />}
         {tab === 'stats' && <Stats />}
         {tab === 'settings' && <Settings />}
       </main>
-      <TabBar tab={tab} onChange={setTab} />
       <ReminderEngine />
     </div>
   )

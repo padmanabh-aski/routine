@@ -35,7 +35,7 @@ export function Plan({ onNavigate }: { onNavigate: (tab: Tab) => void }) {
   }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 md:mx-auto md:max-w-2xl">
       <header>
         <p className="muted text-[11px] font-semibold tracking-wider uppercase">Plan</p>
         <h1 className="mt-0.5 text-[22px] font-semibold tracking-tight">Your routine</h1>

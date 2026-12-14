@@ -71,12 +71,12 @@ export function BlockSheet({
 
   return (
     <div
-      className="animate-fade fixed inset-0 z-50 flex items-end justify-center bg-black/45 backdrop-blur-[2px]"
+      className="animate-fade fixed inset-0 z-50 flex items-end justify-center bg-black/45 backdrop-blur-[2px] md:items-center md:p-6"
       onClick={onClose}
       role="presentation"
     >
       <div
-        className="animate-sheet bg-[var(--surface)] flex max-h-[92dvh] w-full max-w-md flex-col overflow-y-auto rounded-t-3xl border-t"
+        className="animate-sheet bg-[var(--surface)] flex max-h-[92dvh] w-full max-w-md flex-col overflow-y-auto rounded-t-3xl border-t md:max-w-lg md:rounded-3xl md:border"
         style={{
           borderColor: 'var(--border)',
           paddingBottom: 'calc(env(safe-area-inset-bottom) + 20px)',

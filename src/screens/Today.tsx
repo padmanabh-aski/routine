@@ -75,8 +75,14 @@ export function Today({ onNavigate }: { onNavigate: (tab: Tab) => void }) {
   const trailingGaps = findGaps(blocks)
 
   return (
-    <div className="space-y-4">
-      <header className="flex items-start justify-between gap-3">
+    <div
+      className={
+        blocks.length > 0
+          ? 'space-y-4 md:grid md:grid-cols-[minmax(0,1fr)_340px] md:items-start md:gap-6 md:space-y-0'
+          : 'space-y-4'
+      }
+    >
+      <header className="flex items-start justify-between gap-3 md:col-span-2">
         <div className="min-w-0">
           <p className="muted text-[11px] font-semibold tracking-wider uppercase">Today</p>
           <h1 className="mt-0.5 truncate text-[22px] font-semibold tracking-tight">{formatDateLabel(now)}</h1>
@@ -87,8 +93,9 @@ export function Today({ onNavigate }: { onNavigate: (tab: Tab) => void }) {
         </button>
       </header>
 
+      <div className="space-y-4 md:order-2 md:sticky md:top-20">
       {blocks.length === 0 ? (
-        <section className="card p-6 text-center">
+        <section className="card p-6 text-center md:mx-auto md:max-w-md">
           <div
             className="mx-auto grid h-12 w-12 place-items-center rounded-2xl"
             style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}
@@ -213,7 +220,7 @@ export function Today({ onNavigate }: { onNavigate: (tab: Tab) => void }) {
           </button>
         </section>
       ) : (
-        <section className="card p-6 text-center">
+        <section className="card p-6 text-center md:mx-auto md:max-w-md">
           <p className="muted text-[11px] font-semibold tracking-wider uppercase">Day complete</p>
           <h2 className="mt-1 text-2xl font-semibold tracking-tight">
             {doneCount} of {blocks.length} done
@@ -242,7 +249,9 @@ export function Today({ onNavigate }: { onNavigate: (tab: Tab) => void }) {
           </div>
         </section>
       )}
+      </div>
 
+      <div className="space-y-4 md:order-1">
       {blocks.length > 0 && (
         <section>
           <div className="mb-1 flex items-end justify-between px-1">
@@ -306,11 +315,15 @@ export function Today({ onNavigate }: { onNavigate: (tab: Tab) => void }) {
 
       <button
         type="button"
-        className="btn btn-soft w-full"
+        className={
+          blocks.length > 0 ? 'btn btn-soft w-full' : 'btn btn-soft w-full md:mx-auto md:max-w-md'
+        }
         onClick={() => startNewBlock(nowMinutes, Math.min(24 * 60, nowMinutes + 30))}
       >
         <PlusIcon width={16} height={16} /> Add a block starting now
       </button>
+
+      </div>
 
       {editing && (
         <BlockSheet

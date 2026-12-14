@@ -43,11 +43,13 @@ jobs:
         env:
           # Escape hatch for local/other deployments. Leave unset to use the Pages base path.
           BASE_PATH_OVERRIDE: ${{ vars.BASE_PATH }}
+          # Optional: bakes the sync server URL into the build (see worker/README.md).
+          SYNC_URL: ${{ vars.SYNC_URL }}
         run: |
           set -euo pipefail
           BASE_PATH="${BASE_PATH_OVERRIDE:-${{ steps.pages.outputs.base_path }}}"
           echo "Building with BASE_PATH='${BASE_PATH}'"
-          BASE_PATH="${BASE_PATH}" npm run build
+          BASE_PATH="${BASE_PATH}" VITE_SYNC_URL="${SYNC_URL:-}" npm run build
 
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v5

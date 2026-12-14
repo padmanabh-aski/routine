@@ -84,7 +84,7 @@ export function Stats() {
   const mostSkipped = [...skippedCounts.entries()].sort((a, b) => b[1] - a[1])[0]
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 md:mx-auto md:max-w-3xl">
       <header className="flex items-start justify-between gap-3">
         <div>
           <p className="muted text-[11px] font-semibold tracking-wider uppercase">Stats</p>
