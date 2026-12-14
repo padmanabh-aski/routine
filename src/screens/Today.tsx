@@ -313,15 +313,15 @@ export function Today({ onNavigate }: { onNavigate: (tab: Tab) => void }) {
         </section>
       )}
 
-      <button
-        type="button"
-        className={
-          blocks.length > 0 ? 'btn btn-soft w-full' : 'btn btn-soft w-full md:mx-auto md:max-w-md'
-        }
-        onClick={() => startNewBlock(nowMinutes, Math.min(24 * 60, nowMinutes + 30))}
-      >
-        <PlusIcon width={16} height={16} /> Add a block starting now
-      </button>
+      {blocks.length > 0 && (
+        <button
+          type="button"
+          className="btn btn-soft w-full"
+          onClick={() => startNewBlock(nowMinutes, Math.min(24 * 60, nowMinutes + 30))}
+        >
+          <PlusIcon width={16} height={16} /> Add a block starting now
+        </button>
+      )}
 
       </div>
 
