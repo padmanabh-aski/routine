@@ -126,10 +126,12 @@ block. If you change your routine, re-download the file and add it again.
 ## Sync across devices
 
 Sync is opt-in and needs one small piece of infrastructure: a Cloudflare Worker that stores encrypted
-blobs. `worker/README.md` has the three commands to deploy it (free tier, nothing to maintain).
+blobs. This deployment already has one at `https://routine-sync.padmanabh-aski.workers.dev` (free tier,
+nothing to maintain); `worker/README.md` explains how to rebuild it from scratch on another account.
 
 1. On the first device: **Settings → Devices → Start syncing from this device**. It shows a pairing
-   code like `K7QM-3RTA-9WXD-2FHB`.
+   code like `K7QM-3RTA-9WXD-2FHB`. The live build is already pointed at the sync server, so there is
+   nothing to paste.
 2. On the second device: enter that code under **Join**, once.
 3. Done. Both devices now pull on open, on focus, when the tab becomes visible, every 30 seconds, and
    push a couple of seconds after any change.

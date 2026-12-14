@@ -12,7 +12,17 @@ Rooms are `sha256("routine-sync-v1|room|" + code)`, so the server cannot enumera
 payload is AES-GCM encrypted with a key derived from the same code. Losing the code loses the data
 there is no recovery path, by design.
 
+## This deployment
+
+The Worker is live at `https://routine-sync.padmanabh-aski.workers.dev`, backed by the D1 database
+`routine-sync` (APAC) in the `padmanabh.aski@gmail.com` account. The Pages build reads its address
+from the repository variable `SYNC_URL`. `ALLOWED_ORIGINS` only accepts the Pages origin and
+localhost, so another site cannot use this server even if it learns the URL.
+
 ## Deploy it (one time, about 3 minutes)
+
+On a fresh account, register a `workers.dev` subdomain first (the dashboard does this on first
+deploy, or `PUT /accounts/:id/workers/subdomain`).
 
 ```sh
 cd worker

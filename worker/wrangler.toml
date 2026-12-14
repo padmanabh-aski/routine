@@ -6,7 +6,7 @@ compatibility_date = "2026-12-01"
 [[d1_databases]]
 binding = "DB"
 database_name = "routine-sync"
-database_id = "PASTE_DATABASE_ID_HERE"
+database_id = "dd45380e-8f39-428e-a237-e7c6e31047f2"
 
 [vars]
 # Only these origins may call the worker from a browser. Add your custom domain if you add one.
